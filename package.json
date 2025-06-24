@@ -1,0 +1,29 @@
+{
+  "name": "@foundation/file-access-api-fs",
+  "version": "0.1.0",
+  "description": "一个将浏览器 File System Access API 封装成 Node.js fs 和 fs/promises 风格接口的库。",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./promises": "./dist/promises.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest",
+    "lint": "eslint src/**/*.ts"
+  },
+  "keywords": [
+    "File System Access API",
+    "fs",
+    "browser",
+    "filesystem",
+    "polyfill"
+  ],
+  "author": "leolee9086 & 织",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.3",
+    "typescript": "^5.8.3"
+  }
+}
