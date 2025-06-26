@@ -133,3 +133,144 @@ src/
 - 修复前：25个TypeScript类型错误
 - 修复后：3个错误（仅在其他非目标文件中）
 - `async/` 目录下的所有文件类型错误全部解决 ✅ 
+
+## 文件系统访问 API 重构说明
+
+### 重构思路
+
+对原有的 File System Access API 进行了全面重构，采用函数式设计，使用工厂函数创建文件系统实例，全面覆盖 Node.js fs 模块功能。重构的主要目标是：
+
+1. 解决原有设计中每次操作都需要请求授权的问题
+2. 提供完整的 Node.js fs API 兼容性
+3. 采用函数式风格，避免类和闭包嵌套
+4. 添加基于轮询的文件监视功能
+
+### 新增功能
+
+1. **工厂函数创建文件系统**：创建一个基于根目录句柄的文件系统实例
+2. **全面的文件操作**：读、写、追加、复制、删除等
+3. **完整的目录操作**：创建、列举、删除等
+4. **文件状态和信息**：stat、access、exists 等
+5. **基于轮询的文件监视**：watch、watchFile、unwatchFile 等
+
+### 使用示例
+
+```javascript
+import fs from './index-refactored';
+
+// 请求并创建文件系统实例
+async function example() {
+  try {
+    // 请求用户授权访问目录
+    const rootHandle = await fs.requestRootDirectory();
+    
+    // 创建文件系统实例
+    const fileSystem = fs.createFileSystem(rootHandle);
+    
+    // 使用 Promise API
+    await fileSystem.promises.mkdir('test-dir');
+    await fileSystem.promises.writeFile('test-dir/hello.txt', 'Hello, World!');
+    const content = await fileSystem.promises.readFile('test-dir/hello.txt', { encoding: 'utf-8' });
+    console.log('文件内容:', content);
+    
+    // 使用回调风格 API
+    fileSystem.readFile('test-dir/hello.txt', { encoding: 'utf-8' }, (err, data) => {
+      if (err) throw err;
+      console.log('通过回调读取:', data);
+    });
+    
+    // 文件监视
+    fileSystem.watch('test-dir', { recursive: true }, (eventType, filename) => {
+      console.log(`文件变化: ${filename} (${eventType})`);
+    });
+    
+    // 读取目录内容
+    const files = await fileSystem.promises.readdir('test-dir');
+    console.log('目录内容:', files);
+    
+  } catch (error) {
+    console.error('错误:', error);
+  }
+}
+
+example();
+```
+
+### 技术实现
+
+1. **模块化设计**：
+   - handle-utils.ts - 底层句柄处理和路径工具
+   - file-ops.ts - 文件操作基础功能
+   - dir-ops.ts - 目录操作基础功能
+   - fs-info.ts - 文件信息和状态功能
+   - watcher.ts - 基于轮询的文件监视功能
+   - fs-factory.ts - 文件系统工厂和 API 组装
+
+2. **函数式风格**：
+   - 避免使用类和嵌套闭包
+   - 每个函数直接接收 rootHandle 参数
+   - 保持所有函数在同一层级
+
+3. **兼容 Node.js**：
+   - 支持 Promise API 和回调两种风格
+   - 保持与 Node.js fs 模块相同的参数和行为
+   - 提供相同的错误类型和常量
+
+4. **基于轮询的文件监视**：
+   - 使用 setInterval 定期检查文件状态
+   - 比较文件的修改时间和大小判断变化
+   - 支持目录递归监视
+
+## 文件系统重构后的文件清理计划
+
+### 需要清理的文件和目录
+
+1. **`src/types/`** 目录
+   - 其中的类型定义已经移动到更合适的位置
+   - 旧的实现已经不再使用这些类型
+
+2. **`src/async/`** 目录
+   - 文件操作已经重构到 `file-ops.ts`、`dir-ops.ts` 等模块
+   - 异步功能已集成到新的实现中
+
+3. **`src/core/`** 目录
+   - 核心功能已经重构到 `handle-utils.ts` 和其他模块
+   - 错误处理已经集成到新实现中
+
+4. **`src/types.d.ts`**
+   - 此文件与 `global.d.ts` 存在重复定义
+   - 我们只需要保留 `global.d.ts` 作为类型声明文件
+
+### 建议保留的文件
+
+1. **`src/global.d.ts`**
+   - 包含 File System Access API 的类型定义
+   - 对于 TypeScript 类型检查很重要
+
+2. **`src/TikTokTac.md`**
+   - 项目管理文档，应该保留
+
+### 清理计划
+
+执行以下步骤:
+1. 确保新实现不再引用旧文件
+2. 删除 `src/types/`, `src/async/`, `src/core/` 目录
+3. 删除 `src/types.d.ts` 文件
+4. 保留 `src/global.d.ts`
+
+### 清理后的核心文件结构
+
+```
+src/
+  ├── handle-utils.ts    - 低级别文件系统句柄操作
+  ├── file-ops.ts        - 文件操作功能
+  ├── dir-ops.ts         - 目录操作功能
+  ├── fs-info.ts         - 文件信息和状态
+  ├── watcher.ts         - 基于轮询的文件监视
+  ├── fs-factory.ts      - 文件系统工厂函数
+  ├── core.ts            - 简化的核心导出
+  ├── promises.ts        - Promise API 导出
+  ├── index.ts           - 主入口文件
+  ├── global.d.ts        - 类型声明
+  └── AInote.md          - 开发文档
+```

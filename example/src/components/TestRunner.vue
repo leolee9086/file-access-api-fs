@@ -17,18 +17,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-// @ts-ignore
-import * as fs from '../../../src/index-refactored.ts';
-import mocha from 'mocha/mocha.js';
-import chai from 'chai/chai.js';
+import { ref, onMounted } from 'vue';
+// 使用配置的别名导入
+import * as fs from 'file-access-api';
 import 'mocha/mocha.css';
 
+// @ts-ignore
 const expect = chai.expect;
 
 const isRunning = ref(false);
 const testStatus = ref('pending'); // pending, running, passed, failed
 const testStatusText = ref('待定');
+
+// 每次测试前先清除上一次 Mocha 实例
+onMounted(() => {
+  // 初始化一次，避免后续报错
+  // @ts-ignore
+  window.mocha = mocha;
+});
 
 const startTests = async () => {
   if (isRunning.value) return;
@@ -37,16 +43,20 @@ const startTests = async () => {
   testStatus.value = 'running';
   testStatusText.value = '运行中';
 
-  // 清空之前的报告
-  const mochaContainer = document.getElementById('mocha');
-  if(mochaContainer) {
-    mochaContainer.innerHTML = '';
-  }
-
-  // 设置Mocha
-  mocha.setup('bdd');
-
   try {
+    // 清空之前的报告
+    const mochaContainer = document.getElementById('mocha');
+    if(mochaContainer) {
+      mochaContainer.innerHTML = '';
+    }
+
+    // 重新初始化 Mocha 实例
+    // @ts-ignore
+    mocha.setup({
+      ui: 'bdd',
+      cleanReferencesAfterRun: false
+    });
+
     // 授权
     // @ts-ignore
     const rootHandle = await window.showDirectoryPicker();
@@ -55,6 +65,7 @@ const startTests = async () => {
     defineTests(rootHandle);
     
     // 运行测试
+    // @ts-ignore
     const runner = mocha.run();
 
     runner.on('end', () => {
@@ -70,7 +81,7 @@ const startTests = async () => {
 
   } catch (error) {
     console.error('获取根目录句柄或测试运行失败:', error);
-    alert('必须选择一个目录才能开始测试！');
+    alert('测试失败：' + (error instanceof Error ? error.message : String(error)));
     isRunning.value = false;
     testStatus.value = 'failed';
     testStatusText.value = '失败';
@@ -93,7 +104,7 @@ function defineTests(rootHandle: FileSystemDirectoryHandle) {
 
     describe('文件操作 (fs.promises)', () => {
       it('应该能成功写入和读取UTF-8文件', async () => {
-        const filePath = '/test.txt';
+        const filePath = 'test.txt';
         const fileContent = 'Hello, 织! 👋';
 
         await fs.promises.writeFile(filePath, fileContent);
@@ -103,7 +114,7 @@ function defineTests(rootHandle: FileSystemDirectoryHandle) {
       });
 
       it('应该能成功写入和读取Buffer', async () => {
-        const filePath = '/test.bin';
+        const filePath = 'test.bin';
         const data = new Uint8Array([1, 2, 3, 4, 5]);
         
         await fs.promises.writeFile(filePath, data);
@@ -117,7 +128,7 @@ function defineTests(rootHandle: FileSystemDirectoryHandle) {
 
     describe('目录操作 (fs.promises)', () => {
       it('应该能成功创建单级目录', async () => {
-        const dirPath = '/new-dir/';
+        const dirPath = 'new-dir';
         await fs.promises.mkdir(dirPath);
         
         // 验证：尝试获取句柄，不报错即为成功
@@ -126,7 +137,7 @@ function defineTests(rootHandle: FileSystemDirectoryHandle) {
       });
 
       it('应该能使用 recursive 选项创建多级目录', async () => {
-        const dirPath = '/level1/level2/level3/';
+        const dirPath = 'level1/level2/level3';
         await fs.promises.mkdir(dirPath, { recursive: true });
 
         const handle = await fs.promises.stat(dirPath);
