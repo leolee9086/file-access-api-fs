@@ -8,25 +8,36 @@ import { Buffer } from 'buffer';
 
 type FileContent = string | BufferSource;
 
+type ReadFileOptions = { encoding?: string };
+
+function normalizeReadFileOptions(optionsRaw?: ReadFileOptions | string): ReadFileOptions {
+  if (typeof optionsRaw === 'string') {
+    return { encoding: optionsRaw };
+  }
+  return optionsRaw || {};
+}
+
 /**
  * 读取文件内容
  * @param rootHandle 根目录句柄
  * @param path 文件路径
- * @param options 读取选项
+ * @param optionsRaw 读取选项，可以是字符串编码或选项对象
  */
 export async function readFile(
   rootHandle: FileSystemDirectoryHandle,
   path: string,
-  options?: { encoding?: string }
-): Promise<string | ArrayBuffer> {
+  optionsRaw?: ReadFileOptions | string
+): Promise<string | Buffer> {
+  const options = normalizeReadFileOptions(optionsRaw);
   const handle = await getFileHandle(rootHandle, path, { create: false });
   const file = await handle.getFile();
   
-  if (options?.encoding === 'utf-8' || options?.encoding === 'utf8') {
+  if (options.encoding === 'utf-8' || options.encoding === 'utf8') {
     return await file.text();
   }
   
-  return await file.arrayBuffer();
+  // 转换为 Buffer 以兼容 Node.js fs API
+  return Buffer.from(await file.arrayBuffer());
 }
 
 /**
@@ -48,13 +59,16 @@ export async function writeFile(
   // 获取文件句柄
   const handle = await getFileHandle(rootHandle, path, { create: true });
   
-  // 创建可写流
-  const writable = await handle.createWritable();
+  // 创建可写流，默认会覆盖旧内容
+  const writable = await handle.createWritable({ keepExistingData: false });
+  
+  // 显式创建 Blob，提高兼容性
+  const blob = new Blob([data]);
   
   // 写入数据
-  await writable.write(data);
+  await writable.write(blob);
   
-  // 关闭流
+  // 关闭流以确保数据写入磁盘
   await writable.close();
 }
 
@@ -71,48 +85,25 @@ export async function appendFile(
   data: FileContent,
   options?: { encoding?: string }
 ): Promise<void> {
-  try {
-    // 先尝试读取现有内容
-    const existingContent = await readFile(rootHandle, path);
-    
-    // 准备新内容
-    let newContent: FileContent;
-    
-    if (typeof data === 'string' && existingContent instanceof ArrayBuffer) {
-      // 如果现有内容是ArrayBuffer，新内容是字符串，需要转换
-      const existingBuffer = Buffer.from(existingContent);
-      const dataBuffer = Buffer.from(data);
-      newContent = Buffer.concat([existingBuffer, dataBuffer]);
-    } else if (typeof existingContent === 'string' && typeof data === 'string') {
-      // 如果都是字符串，直接合并
-      newContent = existingContent + data;
-    } else if (existingContent instanceof ArrayBuffer && data instanceof ArrayBuffer) {
-      // 如果都是二进制数据，使用Buffer合并
-      const existingBuffer = Buffer.from(existingContent);
-      const dataBuffer = Buffer.from(data);
-      newContent = Buffer.concat([existingBuffer, dataBuffer]);
-    } else {
-      // 其他情况，尝试转换为字符串
-      const existingStr = typeof existingContent === 'string' 
-        ? existingContent 
-        : Buffer.from(existingContent as ArrayBuffer).toString();
-      const dataStr = typeof data === 'string'
-        ? data
-        : Buffer.from(data as ArrayBuffer).toString();
-      newContent = existingStr + dataStr;
-    }
-    
-    // 写入合并后的内容
-    await writeFile(rootHandle, path, newContent, options);
-    
-  } catch (error) {
-    // 如果文件不存在，直接创建新文件
-    if ((error as Error).name === 'NotFoundError') {
-      await writeFile(rootHandle, path, data, options);
-    } else {
-      throw error;
-    }
-  }
+  // 确保父目录存在
+  await ensureParentDir(rootHandle, path);
+
+  const handle = await getFileHandle(rootHandle, path, { create: true });
+
+  // 创建可写流并保留现有数据
+  const writable = await handle.createWritable({ keepExistingData: true });
+
+  // 获取文件信息以定位到末尾
+  const file = await handle.getFile();
+  
+  // 将指针移动到文件末尾
+  await writable.seek(file.size);
+
+  // 写入数据
+  await writable.write(data);
+
+  // 关闭流
+  await writable.close();
 }
 
 /**
