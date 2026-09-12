@@ -58,3 +58,10 @@ a_fs.writeFile('/memos/todo.txt', 'Buy milk', (err) => {
 - 所有文件操作都必须由**用户交互**（如点击事件）触发，这是浏览器安全模型的硬性要求。
 - 首次对某个根目录（如 `/documents`）进行操作时，会自动请求用户选择一个本地目录作为该根目录的挂载点。
 
+## 赞赏
+
+如果这个项目帮到了你，可以请我喝杯咖啡：
+
+![赞赏码](assets/sponsor-qr.png)
+
+也欢迎通过 [爱发电](https://afdian.net/a/leolee9086) 支持。
